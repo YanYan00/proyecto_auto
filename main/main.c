@@ -4,12 +4,25 @@
 #include "freertos/task.h"
 #include "driver/gpio.h"
 #include "driver/i2c.h"
+#include "driver/gptimer.h"
 #include "SparkFunLSM9DS1.h"
 
 #define I2C_MASTER_SDA_IO           23
 #define I2C_MASTER_SCL_IO           22
 #define I2C_MASTER_NUM              I2C_NUM_0
 #define I2C_MASTER_FREQ_HZ          100000
+#ifndef LED_BUILTIN
+#define LED_BUILTIN 13
+#endif
+
+static bool encendido = true;
+
+static bool example_timer_on_alarm_cb(gptimer_handle_t timer, const gptimer_alarm_event_data_t *edata, void *user_ctx) {
+    encendido = !encendido;
+    gpio_set_level(LED_BUILTIN, encendido);
+    return false; 
+}
+
 
 static esp_err_t i2c_master_init(void)
 {
@@ -26,9 +39,41 @@ static esp_err_t i2c_master_init(void)
     return i2c_driver_install(I2C_MASTER_NUM, conf.mode, 0, 0, 0);
 }
 
+
 void app_main(void) 
 {
     printf("\n=== INICIALIZANDO SENSOR LSM9DS1 (9DOF) ===\n");
+
+    gpio_reset_pin(LED_BUILTIN);
+    gpio_set_direction(LED_BUILTIN, GPIO_MODE_OUTPUT);
+
+    gptimer_handle_t gptimer = NULL;
+    gptimer_config_t timer_config = {
+        .clk_src = GPTIMER_CLK_SRC_DEFAULT, // Select the default clock source
+        .direction = GPTIMER_COUNT_UP,      // Counting direction is up
+        .resolution_hz = 1 * 1000 * 1000,   // Resolution is 1 MHz, i.e., 1 tick equals 1 microsecond
+    };
+    // Create a timer instance
+    ESP_ERROR_CHECK(gptimer_new_timer(&timer_config, &gptimer));
+
+    gptimer_alarm_config_t alarm_config = {
+        .reload_count = 0,      // When the alarm event occurs, the timer will automatically reload to 0
+        .alarm_count = 1000000, // Set the actual alarm period, since the resolution is 1us, 1000000 represents 1s
+        .flags.auto_reload_on_alarm = true, // Enable auto-reload function
+    };
+    // Set the timer's alarm action
+    ESP_ERROR_CHECK(gptimer_set_alarm_action(gptimer, &alarm_config));
+
+    gptimer_event_callbacks_t cbs = {
+        .on_alarm = example_timer_on_alarm_cb, // Call the user callback function when the alarm event occurs
+    };
+    // Register timer event callback functions, allowing user context to be carried
+    ESP_ERROR_CHECK(gptimer_register_event_callbacks(gptimer, &cbs, NULL));
+    // Enable the timer
+    ESP_ERROR_CHECK(gptimer_enable(gptimer));
+    // Start the timer
+    ESP_ERROR_CHECK(gptimer_start(gptimer));
+
 
     if (i2c_master_init() != ESP_OK) {
         fprintf(stderr, "Error al configurar el puerto I2C\n");
@@ -50,7 +95,9 @@ void app_main(void)
     lsm9ds1_setGyroScale(245);    // +/- 245 dps
     lsm9ds1_setMagScale(4);       // +/- 4 Gauss
 
+
     while (1) {
+        
         int16_t raw_ax = 0, raw_ay = 0, raw_az = 0;
         int16_t raw_gx = 0, raw_gy = 0, raw_gz = 0;
         int16_t raw_mx = 0, raw_my = 0, raw_mz = 0;
@@ -60,7 +107,7 @@ void app_main(void)
         lsm9ds1_readGyro(&raw_gx, &raw_gy, &raw_gz);
         lsm9ds1_readMag(&raw_mx, &raw_my, &raw_mz);
 
-        // 2. Convertir a unidades físicas (g, dps, Gauss)
+        // 2. Convertir a unidades físicas (gravedad, degrees per second, Gauss)
         float ax = lsm9ds1_calcAccel(raw_ax);
         float ay = lsm9ds1_calcAccel(raw_ay);
         float az = lsm9ds1_calcAccel(raw_az);
