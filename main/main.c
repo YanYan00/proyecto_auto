@@ -8,6 +8,8 @@
 #include "SparkFunLSM9DS1.h"
 #include "esp_log.h"
 #include "driver/mcpwm_prelude.h"
+#include "esp_rom_sys.h"
+#include "esp_timer.h"
 
 static const char *TAG = "example";
 
@@ -23,11 +25,14 @@ static const char *TAG = "example";
 
 #define MOTOR_IN1_GPIO               26
 #define MOTOR_IN2_GPIO               27
+#define TRIG_PIN 21
+#define ECHO_PIN 17
 static inline uint32_t example_angle_to_compare(int angle)
 {
     return (angle - SERVO_MIN_DEGREE) * (SERVO_MAX_PULSEWIDTH_US - SERVO_MIN_PULSEWIDTH_US) / (SERVO_MAX_DEGREE - SERVO_MIN_DEGREE) + SERVO_MIN_PULSEWIDTH_US;
 }
-
+#define SOUND_SPEED 0.034
+#define CM_TO_INCH 0.393701
 #define I2C_MASTER_SDA_IO           23
 #define I2C_MASTER_SCL_IO           22
 #define I2C_MASTER_NUM              I2C_NUM_0
@@ -35,6 +40,27 @@ static inline uint32_t example_angle_to_compare(int angle)
 #ifndef LED_BUILTIN
 #define LED_BUILTIN 13
 #endif
+
+
+
+/*********
+  Rui Santos
+  Complete project details at https://RandomNerdTutorials.com/esp32-hc-sr04-ultrasonic-arduino/
+  
+  Permission is hereby granted, free of charge, to any person obtaining a copy
+  of this software and associated documentation files.
+  
+  The above copyright notice and this permission notice shall be included in all
+  copies or substantial portions of the Software.
+*********/
+
+
+//define sound speed in cm/uS
+
+long duration;
+float distanceCm;
+float distanceInch;
+
 
 static bool encendido = true;
 
@@ -102,6 +128,9 @@ void app_main(void)
     gpio_reset_pin(MOTOR_IN2_GPIO);
     gpio_set_direction(MOTOR_IN2_GPIO, GPIO_MODE_OUTPUT);
     gpio_set_level(MOTOR_IN2_GPIO, 0);
+
+    gpio_set_direction(TRIG_PIN, GPIO_MODE_OUTPUT);
+    gpio_set_direction(ECHO_PIN, GPIO_MODE_INPUT);
 
     /*
     if (i2c_master_init() != ESP_OK) {
@@ -217,5 +246,27 @@ void app_main(void)
             step *= -1;
         }
         angle += step;
+
+        // Codigo nuevo
+                // Send trigger pulse
+        gpio_set_level(TRIG_PIN, 0);
+        esp_rom_delay_us(2);
+        gpio_set_level(TRIG_PIN, 1);
+        esp_rom_delay_us(10);
+        gpio_set_level(TRIG_PIN, 0);
+
+        // Measure echo pulse width
+        uint64_t start_time = esp_timer_get_time();
+        while (!gpio_get_level(ECHO_PIN)); // Wait for HIGH
+        uint64_t echo_start = esp_timer_get_time();
+        while (gpio_get_level(ECHO_PIN)); // Wait for LOW
+        uint64_t echo_end = esp_timer_get_time();
+
+        uint64_t duration = echo_end - echo_start;
+        float distance = (duration * 0.034) / 2;
+
+        printf("Distance: %.2f cm\n", distance);
+
+        vTaskDelay(pdMS_TO_TICKS(500));
     }
 }
