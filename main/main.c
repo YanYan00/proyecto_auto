@@ -217,5 +217,7 @@ void app_main(void)
             step *= -1;
         }
         angle += step;
+
+        int prueba = 0;
     }
 }
