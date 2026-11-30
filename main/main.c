@@ -18,11 +18,14 @@ static const char *TAG = "example";
 #define SERVO_MAX_DEGREE        90
 
 #define SERVO_PULSE_GPIO             14       // Pin conectado a ENA
+#define SERVO_PULSE_GPIOB            25      // Pin conectado a ENB
 #define SERVO_TIMEBASE_RESOLUTION_HZ 1000000
 #define SERVO_TIMEBASE_PERIOD        20000
 
 #define MOTOR_IN1_GPIO               26
 #define MOTOR_IN2_GPIO               27
+#define MOTOR_IN3_GPIO               32
+#define MOTOR_IN4_GPIO               33
 static inline uint32_t example_angle_to_compare(int angle)
 {
     return (angle - SERVO_MIN_DEGREE) * (SERVO_MAX_PULSEWIDTH_US - SERVO_MIN_PULSEWIDTH_US) / (SERVO_MAX_DEGREE - SERVO_MIN_DEGREE) + SERVO_MIN_PULSEWIDTH_US;
@@ -97,11 +100,19 @@ void app_main(void)
 
     gpio_reset_pin(MOTOR_IN1_GPIO);
     gpio_set_direction(MOTOR_IN1_GPIO, GPIO_MODE_OUTPUT);
-    gpio_set_level(MOTOR_IN1_GPIO, 1);
+    gpio_set_level(MOTOR_IN1_GPIO, 0);
 
     gpio_reset_pin(MOTOR_IN2_GPIO);
     gpio_set_direction(MOTOR_IN2_GPIO, GPIO_MODE_OUTPUT);
-    gpio_set_level(MOTOR_IN2_GPIO, 0);
+    gpio_set_level(MOTOR_IN2_GPIO, 1);
+
+    gpio_reset_pin(MOTOR_IN3_GPIO);
+    gpio_set_direction(MOTOR_IN3_GPIO, GPIO_MODE_OUTPUT);
+    gpio_set_level(MOTOR_IN3_GPIO, 0);
+
+    gpio_reset_pin(MOTOR_IN4_GPIO);
+    gpio_set_direction(MOTOR_IN4_GPIO, GPIO_MODE_OUTPUT);
+    gpio_set_level(MOTOR_IN4_GPIO, 1);
 
     /*
     if (i2c_master_init() != ESP_OK) {
@@ -191,6 +202,23 @@ void app_main(void)
     };
     ESP_ERROR_CHECK(mcpwm_new_generator(oper, &generator_config, &generator));
 
+
+    mcpwm_cmpr_handle_t comparator_b = NULL;
+    ESP_ERROR_CHECK(mcpwm_new_comparator(oper, &comparator_config, &comparator_b));
+
+    
+    mcpwm_gen_handle_t generator_b = NULL;
+    mcpwm_generator_config_t generator_b_config = {
+        .gen_gpio_num = SERVO_PULSE_GPIOB,
+    };
+    ESP_ERROR_CHECK(mcpwm_new_generator(oper, &generator_b_config, &generator_b));
+
+    
+    ESP_ERROR_CHECK(mcpwm_generator_set_action_on_timer_event(generator_b,
+        MCPWM_GEN_TIMER_EVENT_ACTION(MCPWM_TIMER_DIRECTION_UP, MCPWM_TIMER_EVENT_EMPTY, MCPWM_GEN_ACTION_HIGH)));
+    ESP_ERROR_CHECK(mcpwm_generator_set_action_on_compare_event(generator_b,
+        MCPWM_GEN_COMPARE_EVENT_ACTION(MCPWM_TIMER_DIRECTION_UP, comparator_b, MCPWM_GEN_ACTION_LOW)));
+
     // set the initial compare value, so that the servo will spin to the center position
     ESP_ERROR_CHECK(mcpwm_comparator_set_compare_value(comparator, example_angle_to_compare(0)));
 
@@ -211,7 +239,7 @@ void app_main(void)
     while (1) {
         ESP_LOGI(TAG, "Angle of rotation: %d", angle);
         ESP_ERROR_CHECK(mcpwm_comparator_set_compare_value(comparator, example_angle_to_compare(angle)));
-        //Add delay, since it takes time for servo to rotate, usually 200ms/60degree rotation under 5V power supply
+        ESP_ERROR_CHECK(mcpwm_comparator_set_compare_value(comparator_b, example_angle_to_compare(angle)));
         vTaskDelay(pdMS_TO_TICKS(500));
         if ((angle + step) > 60 || (angle + step) < -60) {
             step *= -1;
