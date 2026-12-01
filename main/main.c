@@ -8,6 +8,8 @@
 #include "SparkFunLSM9DS1.h"
 #include "esp_log.h"
 #include "driver/mcpwm_prelude.h"
+#include "esp_timer.h"
+#include "esp_rom_sys.h"
 
 static const char *TAG = "example";
 
@@ -26,6 +28,11 @@ static const char *TAG = "example";
 #define MOTOR_IN2_GPIO               27
 #define MOTOR_IN3_GPIO               32
 #define MOTOR_IN4_GPIO               33
+
+#define TRIG_PIN 17
+#define ECHO_PIN 21
+#define ULTRASONIC_TIMEOUT_US        30000
+
 static inline uint32_t example_angle_to_compare(int angle)
 {
     return (angle - SERVO_MIN_DEGREE) * (SERVO_MAX_PULSEWIDTH_US - SERVO_MIN_PULSEWIDTH_US) / (SERVO_MAX_DEGREE - SERVO_MIN_DEGREE) + SERVO_MIN_PULSEWIDTH_US;
@@ -64,6 +71,31 @@ static esp_err_t i2c_master_init(void)
 }
 
 
+static float read_ultrasonic_cm(){
+    gpio_set_level(TRIG_PIN, 0);
+    esp_rom_delay_us(2);
+    gpio_set_level(TRIG_PIN, 1);
+    esp_rom_delay_us(10);
+    gpio_set_level(TRIG_PIN, 0);
+
+    int64_t wait_start = esp_timer_get_time();
+    while (!gpio_get_level(ECHO_PIN)) {
+        if ((esp_timer_get_time() - wait_start) > ULTRASONIC_TIMEOUT_US) {
+            return -1.0f;
+        }
+    }
+
+    int64_t echo_start = esp_timer_get_time();
+    while (gpio_get_level(ECHO_PIN)) {
+        if ((esp_timer_get_time() - echo_start) > ULTRASONIC_TIMEOUT_US) {
+            return -1.0f;
+        }
+    }
+    int64_t echo_end = esp_timer_get_time();
+
+    return ((echo_end - echo_start) * 0.0343f) / 2.0f;
+}
+
 void app_main(void) 
 {
     printf("\n=== INICIALIZANDO SENSOR LSM9DS1 (9DOF) ===\n");
@@ -71,6 +103,11 @@ void app_main(void)
     gpio_reset_pin(LED_BUILTIN);
     gpio_set_direction(LED_BUILTIN, GPIO_MODE_OUTPUT);
 
+    gpio_reset_pin(TRIG_PIN);
+    gpio_set_direction(TRIG_PIN, GPIO_MODE_OUTPUT);
+
+    gpio_reset_pin(ECHO_PIN);
+    gpio_set_direction(ECHO_PIN, GPIO_MODE_INPUT);
     gptimer_handle_t gptimer = NULL;
     gptimer_config_t timer_config = {
         .clk_src = GPTIMER_CLK_SRC_DEFAULT, // Select the default clock source
@@ -114,60 +151,6 @@ void app_main(void)
     gpio_set_direction(MOTOR_IN4_GPIO, GPIO_MODE_OUTPUT);
     gpio_set_level(MOTOR_IN4_GPIO, 1);
 
-    /*
-    if (i2c_master_init() != ESP_OK) {
-        fprintf(stderr, "Error al configurar el puerto I2C\n");
-        return;
-    }
-
-    // Inicializamos con parámetro 1 para usar las direcciones 0x6B y 0x1E
-    uint16_t status = lsm9ds1_begin(LSM9DS1_AG_ADDR(1), LSM9DS1_M_ADDR(1), I2C_MASTER_NUM);
-    
-    if (status == 0) {
-        fprintf(stderr, "Error al inicializar los registros del LSM9DS1.\n");
-        return;
-    }
-
-    printf("¡Sensor LSM9DS1 listo! ID Detectado: 0x%04X\n\n", status);
-
-    // Ajustamos escalas de sensibilidad
-    lsm9ds1_setAccelScale(8);     // +/- 8g
-    lsm9ds1_setGyroScale(245);    // +/- 245 dps
-    lsm9ds1_setMagScale(4);       // +/- 4 Gauss
-
-
-    while (1) {
-        
-        int16_t raw_ax = 0, raw_ay = 0, raw_az = 0;
-        int16_t raw_gx = 0, raw_gy = 0, raw_gz = 0;
-        int16_t raw_mx = 0, raw_my = 0, raw_mz = 0;
-
-        // 1. Leer datos crudos de los 9 ejes
-        lsm9ds1_readAccel(&raw_ax, &raw_ay, &raw_az);
-        lsm9ds1_readGyro(&raw_gx, &raw_gy, &raw_gz);
-        lsm9ds1_readMag(&raw_mx, &raw_my, &raw_mz);
-
-        // 2. Convertir a unidades físicas (gravedad, degrees per second, Gauss)
-        float ax = lsm9ds1_calcAccel(raw_ax);
-        float ay = lsm9ds1_calcAccel(raw_ay);
-        float az = lsm9ds1_calcAccel(raw_az);
-
-        float gx = lsm9ds1_calcGyro(raw_gx);
-        float gy = lsm9ds1_calcGyro(raw_gy);
-        float gz = lsm9ds1_calcGyro(raw_gz);
-
-        float mx = lsm9ds1_calcMag(raw_mx);
-        float my = lsm9ds1_calcMag(raw_my);
-        float mz = lsm9ds1_calcMag(raw_mz);
-
-        // 3. Imprimir mediciones
-        printf("[ACCEL g]  X: %6.2f | Y: %6.2f | Z: %6.2f\n", ax, ay, az);
-        printf("[GYRO dps] X: %6.2f | Y: %6.2f | Z: %6.2f\n", gx, gy, gz);
-        printf("[MAG  Ga]  X: %6.2f | Y: %6.2f | Z: %6.2f\n", mx, my, mz);
-        printf("---------------------------------------------\n");
-
-        vTaskDelay(pdMS_TO_TICKS(1000));
-    } */
 
     ESP_LOGI(TAG, "Create timer and operator");
     mcpwm_timer_handle_t timer = NULL;
@@ -237,15 +220,28 @@ void app_main(void)
     int angle = 0;
     int step = 2;
     while (1) {
+        //Send trigg pulse
+
+        float distance = read_ultrasonic_cm();
+        if (distance < 0) {
+            ESP_LOGW(TAG, "Ultrasonido: Sin respuesta (Timeout)");
+        } else {
+            ESP_LOGI(TAG, "Distancia: %.2f cm | Potencia/Angulo: %d", distance, angle);
+        }
+        printf("Distance: %.2f cm\n", distance);
+
+
         ESP_LOGI(TAG, "Angle of rotation: %d", angle);
         ESP_ERROR_CHECK(mcpwm_comparator_set_compare_value(comparator, example_angle_to_compare(angle)));
         ESP_ERROR_CHECK(mcpwm_comparator_set_compare_value(comparator_b, example_angle_to_compare(angle)));
-        vTaskDelay(pdMS_TO_TICKS(500));
+
         if ((angle + step) > 60 || (angle + step) < -60) {
             step *= -1;
         }
         angle += step;
 
         int prueba = 0;
+
+        vTaskDelay(pdMS_TO_TICKS(500));
     }
 }
