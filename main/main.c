@@ -13,89 +13,6 @@
 
 static const char *TAG = "example";
 
-// Please consult the datasheet of your servo before changing the following parameters
-#define SERVO_MIN_PULSEWIDTH_US 10000 // 50% de potencia
-#define SERVO_MAX_PULSEWIDTH_US 19000 // 95% de potencia
-#define SERVO_MIN_DEGREE        -90
-#define SERVO_MAX_DEGREE        90
-
-#define SERVO_PULSE_GPIO             14       // Pin conectado a ENA
-#define SERVO_PULSE_GPIOB            25      // Pin conectado a ENB
-#define SERVO_TIMEBASE_RESOLUTION_HZ 1000000
-#define SERVO_TIMEBASE_PERIOD        20000
-
-#define MOTOR_IN1_GPIO               26
-#define MOTOR_IN2_GPIO               27
-#define MOTOR_IN3_GPIO               32
-#define MOTOR_IN4_GPIO               33
-
-#define TRIG_PIN 17
-#define ECHO_PIN 21
-#define ULTRASONIC_TIMEOUT_US        30000
-
-static inline uint32_t example_angle_to_compare(int angle)
-{
-    return (angle - SERVO_MIN_DEGREE) * (SERVO_MAX_PULSEWIDTH_US - SERVO_MIN_PULSEWIDTH_US) / (SERVO_MAX_DEGREE - SERVO_MIN_DEGREE) + SERVO_MIN_PULSEWIDTH_US;
-}
-
-#define I2C_MASTER_SDA_IO           23
-#define I2C_MASTER_SCL_IO           22
-#define I2C_MASTER_NUM              I2C_NUM_0
-#define I2C_MASTER_FREQ_HZ          100000
-#ifndef LED_BUILTIN
-#define LED_BUILTIN 13
-#endif
-
-static bool encendido = true;
-
-static bool example_timer_on_alarm_cb(gptimer_handle_t timer, const gptimer_alarm_event_data_t *edata, void *user_ctx) {
-    encendido = !encendido;
-    gpio_set_level(LED_BUILTIN, encendido);
-    return false; 
-}
-
-
-static esp_err_t i2c_master_init(void)
-{
-    i2c_config_t conf = {
-        .mode = I2C_MODE_MASTER,
-        .sda_io_num = I2C_MASTER_SDA_IO,
-        .sda_pullup_en = GPIO_PULLUP_ENABLE,
-        .scl_io_num = I2C_MASTER_SCL_IO,
-        .scl_pullup_en = GPIO_PULLUP_ENABLE,
-        .master.clk_speed = I2C_MASTER_FREQ_HZ,
-    };
-    esp_err_t err = i2c_param_config(I2C_MASTER_NUM, &conf);
-    if (err != ESP_OK) return err;
-    return i2c_driver_install(I2C_MASTER_NUM, conf.mode, 0, 0, 0);
-}
-
-
-static float read_ultrasonic_cm(){
-    gpio_set_level(TRIG_PIN, 0);
-    esp_rom_delay_us(2);
-    gpio_set_level(TRIG_PIN, 1);
-    esp_rom_delay_us(10);
-    gpio_set_level(TRIG_PIN, 0);
-
-    int64_t wait_start = esp_timer_get_time();
-    while (!gpio_get_level(ECHO_PIN)) {
-        if ((esp_timer_get_time() - wait_start) > ULTRASONIC_TIMEOUT_US) {
-            return -1.0f;
-        }
-    }
-
-    int64_t echo_start = esp_timer_get_time();
-    while (gpio_get_level(ECHO_PIN)) {
-        if ((esp_timer_get_time() - echo_start) > ULTRASONIC_TIMEOUT_US) {
-            return -1.0f;
-        }
-    }
-    int64_t echo_end = esp_timer_get_time();
-
-    return ((echo_end - echo_start) * 0.0343f) / 2.0f;
-}
-
 void app_main(void) 
 {
     printf("\n=== INICIALIZANDO SENSOR LSM9DS1 (9DOF) ===\n");
@@ -157,8 +74,8 @@ void app_main(void)
     mcpwm_timer_config_t mcpwm_timer_config = {
         .group_id = 0,
         .clk_src = MCPWM_TIMER_CLK_SRC_DEFAULT,
-        .resolution_hz = SERVO_TIMEBASE_RESOLUTION_HZ,
-        .period_ticks = SERVO_TIMEBASE_PERIOD,
+        .resolution_hz = MOTOR_TIMEBASE_RESOLUTION_HZ,
+        .period_ticks = MOTOR_TIMEBASE_PERIOD,
         .count_mode = MCPWM_TIMER_COUNT_MODE_UP,
     };
     ESP_ERROR_CHECK(mcpwm_new_timer(&mcpwm_timer_config, &timer));
@@ -181,7 +98,7 @@ void app_main(void)
 
     mcpwm_gen_handle_t generator = NULL;
     mcpwm_generator_config_t generator_config = {
-        .gen_gpio_num = SERVO_PULSE_GPIO,
+        .gen_gpio_num = MOTOR_PULSE_GPIO,
     };
     ESP_ERROR_CHECK(mcpwm_new_generator(oper, &generator_config, &generator));
 
@@ -192,7 +109,7 @@ void app_main(void)
     
     mcpwm_gen_handle_t generator_b = NULL;
     mcpwm_generator_config_t generator_b_config = {
-        .gen_gpio_num = SERVO_PULSE_GPIOB,
+        .gen_gpio_num = MOTOR_PULSE_GPIOB,
     };
     ESP_ERROR_CHECK(mcpwm_new_generator(oper, &generator_b_config, &generator_b));
 
