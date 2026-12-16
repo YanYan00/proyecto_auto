@@ -13,8 +13,7 @@ static mcpwm_cmpr_handle_t comparator = NULL;
 static mcpwm_cmpr_handle_t comparator_b = NULL;
 
 static inline uint32_t example_angle_to_compare(int angle) {
-    return (angle - MOTOR_MIN_DEGREE) * (MOTOR_MAX_PULSEWIDTH_US - MOTOR_MIN_PULSEWIDTH_US) /
-           (MOTOR_MAX_DEGREE - MOTOR_MIN_DEGREE) + MOTOR_MIN_PULSEWIDTH_US;
+    return (angle - MOTOR_MIN_DEGREE) * (MOTOR_MAX_PULSEWIDTH_US - MOTOR_MIN_PULSEWIDTH_US) / (MOTOR_MAX_DEGREE - MOTOR_MIN_DEGREE) + MOTOR_MIN_PULSEWIDTH_US;
 }
 
 void l298n_init(void) {
@@ -107,11 +106,7 @@ void task_motors(void *args) {
                 } 
                 else if (ev == EV_PATH_CLEAR && actual_state != STATE_FOLLOWING_LINE) {
                     actual_state = STATE_FOLLOWING_LINE;
-                    ESP_LOGI(TAG, "Camino despejado -> Avanzando");
-                }
-            }
-        }
-
+                    ESP_LOGI(TAG, "Camino despejado -> Avanzando");}}}
         switch (actual_state) {
             case STATE_FOLLOWING_LINE:
                 gpio_set_level(MOTOR_IN1_GPIO, 0);
@@ -130,8 +125,13 @@ void task_motors(void *args) {
                 }
                 contador_ms += 20;
                 break;
-
             case STATE_STOPPED_AT_LIGHT:
+                ESP_ERROR_CHECK(mcpwm_comparator_set_compare_value(comparator, 0));
+                ESP_ERROR_CHECK(mcpwm_comparator_set_compare_value(comparator_b, 0));
+                gpio_set_level(MOTOR_IN1_GPIO, 0);
+                gpio_set_level(MOTOR_IN2_GPIO, 0);
+                gpio_set_level(MOTOR_IN3_GPIO, 0);
+                gpio_set_level(MOTOR_IN4_GPIO, 0);
                 break;
 
             case STATE_AVOIDING_OBSTACLE:
@@ -141,6 +141,7 @@ void task_motors(void *args) {
                 gpio_set_level(MOTOR_IN2_GPIO, 0);
                 gpio_set_level(MOTOR_IN3_GPIO, 0);
                 gpio_set_level(MOTOR_IN4_GPIO, 0);
+                //Codigo de recalculamiento de ruta
                 break;
 
             case STATE_CYCLE_COMPLETED:
