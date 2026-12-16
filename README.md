@@ -60,7 +60,7 @@ Salidas
 
 | Función | Estado |
 | --- | --- |
-| Medición ultrasónica, cola de eventos y salida de detención/reanudación | Implementadas en el código de la prueba. Registrar arriba el resultado en la placa. |
+| Medición ultrasónica, cola de eventos y salida de detención/reanudación | Implementadas en el código de la prueba. |
 | Seguimiento de línea negra | Pendiente. `STATE_FOLLOWING_LINE` es el estado inicial y aplica una secuencia de avance con PWM de prueba. |
 | Evasión de obstáculos y recálculo de ruta | La detección activa la detención. La maniobra de evasión y el recálculo siguen pendientes. |
 | Semáforo | La tarea de motores contempla detenerse por rojo y reanudar por verde. Falta el emisor de esos eventos y el comportamiento de reducción de potencia por amarillo. |
