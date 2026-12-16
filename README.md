@@ -25,6 +25,7 @@ La prueba se ejecuta al iniciar el firmware. `app_main()` inicializa los perifé
 Se necesita una placa ESP32, un cable USB de datos, un sensor HC-SR04, un controlador L298N y los motores del prototipo.
 
 | Módulo | Señal | GPIO del ESP32 |
+| --- | --- | --- |
 | HC-SR04 | `TRIG` | 21 |
 | HC-SR04 | `ECHO` | 17 |
 | L298N | `ENA` / `ENB` (PWM) | 14 / 25 |
@@ -47,7 +48,8 @@ La configuración local del proyecto se generó con **ESP-IDF v6.1** para el obj
 
 Con el auto apoyado de modo que las ruedas puedan girar libremente, abre el monitor y pon un obstaculo frente al sensor. Usa las distancias reportadas por el firmware para comprobar cada caso de 0 a 20 cm de distancia para actuar con el frenado del vehículo.
 
-Salidas:
+Salidas
+| --- |
 | Lectura válida mayor a 20 cm al iniciar | Se registra `Distancia:` y el firmware permanece en el estado inicial de avance de prueba. |
 | Lectura válida de 20 cm o menos durante el avance | Se registra `Obstaculo a <= 20 cm -> Frenando motores` al cambiar de estado. Los motores se detienen. |
 | Lectura válida mayor a 20 cm después de detenerse | Se registra `Camino despejado -> Avanzando` al volver al estado de avance. |
@@ -57,6 +59,7 @@ Salidas:
 ## Estado actual
 
 | Función | Estado |
+| --- | --- |
 | Medición ultrasónica, cola de eventos y salida de detención/reanudación | Implementadas en el código de la prueba. Registrar arriba el resultado en la placa. |
 | Seguimiento de línea negra | Pendiente. `STATE_FOLLOWING_LINE` es el estado inicial y aplica una secuencia de avance con PWM de prueba. |
 | Evasión de obstáculos y recálculo de ruta | La detección activa la detención. La maniobra de evasión y el recálculo siguen pendientes. |
