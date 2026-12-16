@@ -14,8 +14,6 @@ La prueba se ejecuta al iniciar el firmware. `app_main()` inicializa los perifé
 
 -(main/sensors/fsm_types.h) | Declara los tipos de eventos y estados de la máquina de estados. |
 
--(components/lsm9ds1/) | Contiene el componente de la IMU LSM9DS1, pendiente de integración en el flujo de la prueba. |
-
 ### Flujo de eventos
 
 `task_sensors` mide la distancia y espera 200 ms antes de iniciar la siguiente iteración. Para una lectura válida, publica `EV_OBSTACLE_DETECTED` si la distancia es de 20 cm o menos, o `EV_PATH_CLEAR` si es mayor. Si la lectura expira, registra el fallo y omite el envío de un evento.
